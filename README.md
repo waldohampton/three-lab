@@ -1,5 +1,7 @@
 # Three Lab 01
 
+Live: https://waldohampton.github.io/three-lab/
+
 A working study of the "one object, rendered like film" play: a single faceted
 metal column, lit live, with the camera driven by scroll. Modelled on the
 techniques behind the 2026 Three.js gallery picks (Oryzo, Hubtown).
@@ -12,6 +14,9 @@ No build step. No framework. Three files.
 python3 serve.py 8124
 # http://localhost:8124
 ```
+
+Hosted on GitHub Pages from `master` (repo root, no build step), so the live URL is
+just these files. Push to master and Pages rebuilds in about a minute.
 
 Press `d` for the dev readout (fps, three revision, draw calls, scroll progress).
 
