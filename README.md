@@ -94,3 +94,83 @@ Rules learned the hard way:
   `radius` and `blurSamples` gives the penumbra a daylight sun actually has.
 - **Objects float without contact darkening.** A radial alpha decal under the subject is cheap and
   fixes it faster than an AO pass.
+
+## Bake proof: Lab 02b
+
+`lab02/baked/` is Lab 02 with the stage light baked. Same camera keyframes, same two
+scans, same normalised placement. The floor, the plinth and the object's cast shadow
+are one mesh with one 2048 by 2048 texture, drawn by a single `MeshBasicMaterial`.
+The object is still lit live, because it swaps and its material is the thing the sky
+is for.
+
+Rebuild it with:
+
+    tools/bake/run.sh 128 2048      # samples, atlas size
+
+The script (`tools/bake/stage_bake.py`) does five things:
+
+1. Rebuilds the stage from the constants in `main.js`: 3.2 by 3.2 by 0.24 plinth at
+   y 0.12, an 80 m floor, the same warm sun from (-4.5, 7.0, 6.0), the same cool
+   bounce and the same 0.5 strength HDRI world. Exposure 0.9 in AgX, so the render
+   can be compared with the page pixel for pixel.
+2. Imports each scan, scales it by height, centres it and sits it on the plinth top,
+   using the same maths as `loadObject()`.
+3. Hides the scan from camera rays only. It still occludes the sun and the sky, so
+   its shadow and its contact darkening land in the bake.
+4. Bakes COMBINED light into a hand laid out 2k atlas. The plinth top gets 640 px of
+   the map (200 px per metre); the floor is a warped grid, dense around the plinth
+   and sparse at the horizon, so an 80 m plane fits without wasting texels.
+5. Applies the display transform in numpy (three's own AgX and sRGB encode) and
+   writes the PNG. Two maps, one per object, plus `stage.glb`.
+
+Measured in Chromium at 1280 by 800, chair active, scroll 0, `renderer.info` sampled
+over five frames:
+
+| | Lab 02, live | Lab 02b, baked |
+|---|---|---|
+| Draw calls, frame | 24 | 6 |
+| Draw calls, stage | 3 | 1 |
+| Triangles, frame | 12,344 | 14,358 |
+| Stage meshes | floor, plinth, contact decal | one baked mesh |
+| Shadow map | VSM 1024, 2 casters | VSM 1024, 1 caster |
+| Stage receives shadow | yes | no, it is in the map |
+| Post passes | render, bloom, output | none |
+| Textures in memory | 25 | 12 |
+| Stage bytes | 0 | 4.5 MB |
+| Bake time, CPU | n/a | 246 s chair, 186 s pot |
+
+Triangles rise because the floor is a 2,058 triangle warped grid. The win is in draw
+calls, materials, passes and the shadow work the stage no longer does. No frame times
+are quoted: this machine renders WebGL in software, so a timing here would measure
+SwiftShader.
+
+Fidelity: the baked page differs from the live page by a median of 1 level per channel
+over the stage area, both objects, same framing.
+
+Things the bake taught, in order of how long they cost:
+
+- **`Image.save_render()` writes the raw float buffer.** No view transform, no sRGB
+  encode. A 0.5 linear pixel lands as 128, and anything above 1 clips to white, so the
+  plinth baked out solid. Do the display transform yourself, or save through a
+  colourspace-managed path.
+- **An inward-wound face renders fine and bakes black.** Cycles flips the normal for
+  camera rays, so the box looks right in the preview and the bake fires its rays into
+  the inside of the box. `recalc_face_normals` cannot fix an open box that shares a
+  mesh with a flat floor; wind the faces correctly and assert them.
+- **Two materials on a bake target dropped the plinth silently.** One material with a
+  vertex colour attribute for the floor and plinth albedo is what actually baked.
+- **`flipY` bit the page.** glTF UVs are top left; a `TextureLoader` texture defaults
+  to `flipY = true`; the two flips cancel into an upside down atlas where the plinth
+  samples the floor. Set `flipY = false` on any texture paired with glTF UVs.
+- **A VSM shadow plus a contact decal is not the same as a physical bake.** With the
+  decal kept, the stage measured 5 to 30 levels too dark around the object. Cycles
+  already darkens the seam through occlusion, so the decal came out, along with a draw
+  call.
+- **`scene.background` is not tone mapped, so the composer was doing it.** Drop
+  the composer and the backdrop sky renders about 40 levels brighter than lab02's,
+  because three draws the background with `toneMapped: false` and the OutputPass was
+  the pass applying AgX to it. The baked page tone maps the gradient itself, with the
+  same AgX constants, before handing it over as a canvas texture.
+- **The bake is an atlas, so lay it out by hand.** Smart UV Project gives the floor
+  most of the map because it has the most area, and the plinth, where the shadow
+  actually is, gets nothing.
