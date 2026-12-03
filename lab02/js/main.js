@@ -1,11 +1,11 @@
 import * as THREE from 'three';
-import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import Lenis from 'lenis';
+import { createSky } from './sky.js';
 
 /* ------------------------------------------------------------------ *
  *  Lab 02: daylight. Real sky, real scans, live shadows.
@@ -236,12 +236,11 @@ document.body.appendChild(loader);
 const pmrem = new THREE.PMREMGenerator(renderer);
 pmrem.compileEquirectangularShader();
 
+let sky = null;
+
 async function loadSky() {
-  const tex = await new RGBELoader().loadAsync('./assets/hdri/kloofendal_1k.hdr');
-  tex.mapping = THREE.EquirectangularReflectionMapping;
-  scene.environment = pmrem.fromEquirectangular(tex).texture;
-  scene.environmentIntensity = 0.5;
-  return tex;
+  sky = await createSky({ renderer, scene, sun, bounce, pmrem });
+  return sky;
 }
 
 /* ---------- the scans ---------- */
@@ -390,6 +389,7 @@ function frame() {
   focusY += (lift - focusY) * Math.min(1, dt * 5.0);
 
   const k = sample(scrollProgress);
+  if (sky) sky.update(scrollProgress);
   const narrow = innerWidth / innerHeight < 0.9;
   // portrait: pull back and aim low, so the object sits above the text block
   const camZ = k.cam[2] + (narrow ? 2.2 : 0);
@@ -449,7 +449,7 @@ Promise.all([loadSky(), Promise.allSettled(OBJECTS.map(loadObject))])
     loader.remove();
     renderer.setAnimationLoop(frame);
     window.__lab = {
-      THREE, renderer, scene, camera, composer, bloom, objects, cycleObject,
+      THREE, renderer, scene, camera, composer, bloom, objects, cycleObject, sky,
       get progress() { return scrollProgress; },
       setObject: showObject,
     };
