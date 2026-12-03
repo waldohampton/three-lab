@@ -143,7 +143,8 @@ function contactShadow() {
   return mesh;
 }
 
-scene.add(contactShadow());
+const contact = contactShadow();
+scene.add(contact);
 
 /* ---------- lights: one sun and one bounce ---------- */
 
@@ -229,7 +230,7 @@ function sample(progress) {
 
 const loader = document.createElement('div');
 loader.className = 'loader';
-loader.textContent = 'loading sky and chair';
+loader.textContent = 'loading sky and scans';
 document.body.appendChild(loader);
 
 const pmrem = new THREE.PMREMGenerator(renderer);
@@ -243,21 +244,45 @@ async function loadSky() {
   return tex;
 }
 
-async function loadChair() {
-  const gltf = await new GLTFLoader().loadAsync('./assets/chair/mid_century_lounge_chair_1k.gltf');
+/* ---------- the scans ---------- */
+
+// Everything is normalised by height, so a scan in whatever units the scanner
+// happened to use still reads at the right size on the plinth. `lift` nudges the
+// camera's focus point for objects that are not as tall as the chair, and
+// `contact` sizes the darkening decal underneath.
+const OBJECTS = [
+  {
+    id: 'chair',
+    name: 'chair',
+    title: 'Mid century lounge chair, leather and bent wood, 84 cm',
+    file: './assets/chair/mid_century_lounge_chair_1k.gltf',
+    height: 0.95,
+    env: 1.0,
+    lift: 0,
+    contact: 2.4,
+  },
+  {
+    id: 'pot',
+    name: 'brass pot',
+    title: 'Hand beaten brass pot, 30 cm, Poly Haven CC0',
+    file: './assets/pot/brass_pot_01_1k.gltf',
+    height: 0.66,
+    env: 1.9, // a metal lit only by a 0.5 strength environment goes matte
+    lift: -0.15,
+    contact: 1.2,
+  },
+];
+
+async function loadObject(spec) {
+  const gltf = await new GLTFLoader().loadAsync(spec.file);
   const model = gltf.scene;
 
-  // real-world scale is not guaranteed: normalise to chair height, sit it on the plinth
   const box = new THREE.Box3().setFromObject(model);
-  const size = new THREE.Vector3();
-  box.getSize(size);
-  const height = size.y || 1;
-  const scale = 0.95 / height;
-  model.scale.setScalar(scale);
+  const size = box.getSize(new THREE.Vector3());
+  model.scale.setScalar(spec.height / (size.y || 1));
 
   const scaledBox = new THREE.Box3().setFromObject(model);
-  const center = new THREE.Vector3();
-  scaledBox.getCenter(center);
+  const center = scaledBox.getCenter(new THREE.Vector3());
   model.position.x -= center.x;
   model.position.z -= center.z;
   model.position.y += PLINTH_TOP - scaledBox.min.y;
@@ -269,14 +294,50 @@ async function loadChair() {
     const mats = Array.isArray(child.material) ? child.material : [child.material];
     for (const m of mats) {
       if (!m) continue;
-      m.envMapIntensity = 1.0;
+      m.envMapIntensity = spec.env;
       if (m.map) m.map.anisotropy = renderer.capabilities.getMaxAnisotropy();
     }
   });
 
+  model.visible = false;
   scene.add(model);
-  return model;
+  return { spec, model };
 }
+
+/* ---------- swapping objects ---------- */
+
+// Both scans are loaded up front and left in memory, so a swap is a visibility
+// flip, not a fetch. The canvas dips for 170ms so the change does not pop.
+const objects = [];
+let active = 0;
+let swapping = false;
+const switchBtn = document.querySelector('#object-switch');
+const objectName = document.querySelector('#object-name');
+
+function showObject(index) {
+  active = (index + objects.length) % objects.length;
+  objects.forEach((o, i) => { o.model.visible = i === active; });
+  const spec = objects[active].spec;
+  objectName.textContent = spec.name;
+  switchBtn.title = spec.title;
+  switchBtn.setAttribute('aria-label', `Object: ${spec.title}. Press to load the next one.`);
+  contact.scale.setScalar(spec.contact / 2.4);
+}
+
+function cycleObject() {
+  if (swapping || objects.length < 2) return;
+  swapping = true;
+  canvas.classList.add('is-swapping');
+  setTimeout(() => {
+    showObject(active + 1);
+    requestAnimationFrame(() => {
+      canvas.classList.remove('is-swapping');
+      swapping = false;
+    });
+  }, reduceMotion ? 0 : 170);
+}
+
+switchBtn.addEventListener('click', cycleObject);
 
 /* ---------- hud ---------- */
 
@@ -303,6 +364,7 @@ addEventListener('keydown', (e) => {
     composer.renderTarget2.dispose();
     hudPost.textContent = (bloom.enabled ? 'bloom' : 'off') + (next ? ' / msaa' : ' / no aa');
   }
+  if (e.key === 'o' || e.key === 'O') cycleObject();
 });
 hudPost.textContent = 'bloom';
 
@@ -311,6 +373,7 @@ hudPost.textContent = 'bloom';
 const clock = new THREE.Clock();
 let frames = 0;
 let hudClock = 0;
+let focusY = 0; // eases toward the active object's lift when you swap
 
 function frame() {
   const dt = Math.min(clock.getDelta(), 0.05);
@@ -322,13 +385,21 @@ function frame() {
   pointer.x += (pointer.tx - pointer.x) * Math.min(1, dt * 3.0);
   pointer.y += (pointer.ty - pointer.y) * Math.min(1, dt * 3.0);
 
+  const spec = objects[active] ? objects[active].spec : null;
+  const lift = spec ? spec.lift : 0;
+  focusY += (lift - focusY) * Math.min(1, dt * 5.0);
+
   const k = sample(scrollProgress);
   const narrow = innerWidth / innerHeight < 0.9;
-  // portrait: pull back and aim low, so the chair sits above the text block
+  // portrait: pull back and aim low, so the object sits above the text block
   const camZ = k.cam[2] + (narrow ? 2.2 : 0);
 
   camera.position.set(k.cam[0] * (narrow ? 0.3 : 1) + pointer.x * 0.12, k.cam[1], camZ);
-  camera.lookAt(narrow ? 0 : k.target[0], narrow ? 0.02 : k.target[1], narrow ? 0 : k.target[2]);
+  camera.lookAt(
+    narrow ? 0 : k.target[0],
+    (narrow ? 0.02 : k.target[1]) + focusY,
+    narrow ? 0 : k.target[2]
+  );
 
   composer.render();
 
@@ -366,11 +437,22 @@ resize();
 
 /* ---------- go ---------- */
 
-Promise.all([loadSky(), loadChair()])
-  .then(() => {
+Promise.all([loadSky(), Promise.allSettled(OBJECTS.map(loadObject))])
+  .then(([, results]) => {
+    for (const r of results) {
+      if (r.status === 'fulfilled') objects.push(r.value);
+      else console.error('scan failed to load', r.reason);
+    }
+    if (!objects.length) throw new Error('no scans loaded');
+    showObject(0);
+    switchBtn.disabled = objects.length < 2;
     loader.remove();
     renderer.setAnimationLoop(frame);
-    window.__lab = { THREE, renderer, scene, camera, composer, bloom, get progress() { return scrollProgress; } };
+    window.__lab = {
+      THREE, renderer, scene, camera, composer, bloom, objects, cycleObject,
+      get progress() { return scrollProgress; },
+      setObject: showObject,
+    };
   })
   .catch((err) => {
     console.error('lab02 load failed', err);

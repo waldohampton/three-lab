@@ -62,8 +62,17 @@ pixel every frame, so device pixel ratio is capped at 1.75.
 ## Lab 02: daylight
 
 `lab02/` is the same renderer under different light. Real HDRI sky (Poly Haven, CC0, 1k) for
-environment light only, AgX tone mapping, a scanned chair with diffuse/normal/ORM maps, a sun
+environment light only, AgX tone mapping, a scanned object with diffuse/normal/ORM maps, a sun
 with VSM soft shadows, a contact decal, and one bloom pass.
+
+Two objects, both Poly Haven CC0 scans: a mid century lounge chair (leather, bent wood) and a
+hand beaten brass pot. The pill in the header swaps them, `o` does the same from the keyboard.
+Both load up front and sit in memory, so a swap is a visibility flip rather than a fetch; the
+canvas dips for 170ms so the change does not pop. Everything is normalised by height, so the
+scan's own units never matter, and each entry carries a `lift` that eases the camera's focus
+point because a 30cm pot is not framed like an 84cm chair. Metals need more environment than
+cloth: the pot sets `envMapIntensity` 1.9 against the chair's 1.0, because a metal's only light
+is the sky reflection and at 0.5 scene intensity it reads as matte clay.
 
 Rules learned the hard way:
 

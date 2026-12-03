@@ -36,7 +36,11 @@ body {
   height: 100lvh;
   display: block;
   z-index: 0;
+  transition: opacity 170ms ease;
 }
+
+/* the object swap: dip the frame while the model changes, so it does not pop */
+#stage.is-swapping { opacity: 0.18; }
 
 .grid-overlay {
   position: fixed;
@@ -163,6 +167,39 @@ body {
 }
 .cta:hover { background: rgba(162, 106, 37, 0.14); border-color: rgba(162, 106, 37, 0.55); }
 .cta svg { width: 14px; height: 14px; }
+
+.nav-right {
+  justify-self: end;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* object switcher: same pill as the CTA, so it reads as a control not a link */
+.switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border: 1px solid rgba(162, 106, 37, 0.4);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.55);
+  backdrop-filter: blur(10px);
+  color: var(--ink);
+  font: inherit;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  transition: background 220ms ease, border-color 220ms ease, opacity 220ms ease;
+}
+.switch:hover { background: rgba(162, 106, 37, 0.14); border-color: rgba(162, 106, 37, 0.6); }
+.switch:disabled { opacity: 0.45; cursor: default; }
+.switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.switch-k { color: var(--muted); text-transform: uppercase; font-size: 9px; letter-spacing: 0.12em; }
+.switch-v { min-width: 4.2em; text-align: left; }
+.switch-i { width: 13px; height: 13px; opacity: 0.7; }
+.switch:hover .switch-i { transform: rotate(180deg); }
+.switch-i { transition: transform 420ms ease; }
 
 /* ---------- chapters ---------- */
 
@@ -328,6 +365,13 @@ kbd {
 }
 .hud[hidden] { display: none; }
 .hud b { color: var(--accent); font-weight: 400; display: inline-block; width: 52px; }
+
+@media (max-width: 520px) {
+  /* two pills plus a brand is tight: drop the word, keep the name */
+  .switch { padding: 10px 12px; gap: 6px; }
+  .switch-k { display: none; }
+  .switch-v { min-width: 0; }
+}
 
 @media (max-width: 760px) {
   .nav { grid-template-columns: 1fr auto; }
