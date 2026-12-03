@@ -74,6 +74,25 @@ point because a 30cm pot is not framed like an 84cm chair. Metals need more envi
 cloth: the pot sets `envMapIntensity` 1.9 against the chair's 1.0, because a metal's only light
 is the sky reflection and at 0.5 scene intensity it reads as matte clay.
 
+The platform is light bamboo flooring. No CC0 bamboo FLOOR exists: Poly Haven ships bamboo
+veneer and bamboo wall, AmbientCG ships seven bamboo sets, all walls or veneer sheets. So
+`tools/make_bamboo_floor.py` draws the plank layout from the veneer: twenty 160 mm boards
+across the 3.2 m platform, staggered end joints, a groove normal at every seam, per board
+tone and sheen jitter, and a per crop colour normalisation so the source's own banding does
+not turn into stripes across the boards. One 2k atlas for the whole top face, repeat 1, so
+nothing tiles. The sides stay a plain veneered edge and the room floor stays neutral.
+
+Lessons from this one, both caught by measurement rather than by eye:
+
+- **A normal map is a vector, not a colour.** Decode it (`rgb * 2 - 1`), do whatever maths you
+  are doing, and re-encode. Re-encoding a raw normal map without decoding first tilted every
+  normal about 24 degrees: the platform went from 200 to 113 in mean brightness and read as
+  grey concrete. One line, half the light.
+- **A contact decal sized for a blank slab eats the floor.** The 2.4 m radial darkening that
+  made the old plinth sit right put a shadow across most of the bamboo and desaturated it.
+  Size the decal to the object's footprint (1.15 m chair, 0.78 m pot here) and drop it to 0.5,
+  or a textured platform loses its texture.
+
 ### The lens
 
 Sharp to the horizon reads as a render. A depth of field pass rides after bloom and puts a focus
@@ -154,6 +173,14 @@ The script (`tools/bake/stage_bake.py`) does five things:
    and sparse at the horizon, so an 80 m plane fits without wasting texels.
 5. Applies the display transform in numpy (three's own AgX and sRGB encode) and
    writes the PNG. Two maps, one per object, plus `stage.glb`.
+
+The platform planks are in the bake too: `run.sh` passes the bamboo atlas as `--floor`, the
+plinth top gets a second UV layer plus a per-face mask, and the material mixes the atlas over
+the vertex colour for that face only. Same twenty boards, same 160 mm scale as the live page.
+
+One honest difference remains: the bake is a single moment, the overcast noon sky and one sun.
+Lab 02 scrubs three skies, so the two pages match at noon and part company as you scroll. The
+baked page says so in its copy instead of pretending.
 
 Measured in Chromium at 1280 by 800, chair active, scroll 0, `renderer.info` sampled
 over five frames:

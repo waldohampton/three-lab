@@ -112,9 +112,34 @@ ground.rotation.x = -Math.PI / 2;
 ground.receiveShadow = true;
 scene.add(ground);
 
+// The platform is light bamboo flooring. Poly Haven has no CC0 bamboo FLOOR,
+// only veneer and wall, so tools/make_bamboo_floor.py draws the plank layout
+// from the veneer: twenty 160 mm boards across 3.2 m, staggered joints, seams
+// with a groove normal. One atlas for the whole top, repeat 1, so nothing tiles.
+const bamboo = new THREE.TextureLoader();
+const bambooTop = bamboo.load('./assets/stage/bamboo_floor_diff.jpg');
+bambooTop.colorSpace = THREE.SRGBColorSpace;
+bambooTop.anisotropy = renderer.capabilities.getMaxAnisotropy();
+const bambooNor = bamboo.load('./assets/stage/bamboo_floor_nor.jpg');
+const bambooRough = bamboo.load('./assets/stage/bamboo_floor_rough.jpg');
+
+const plinthTop = new THREE.MeshStandardMaterial({
+  map: bambooTop,
+  normalMap: bambooNor,
+  normalScale: new THREE.Vector2(0.95, 0.95),
+  roughnessMap: bambooRough,
+  roughness: 1,
+  metalness: 0,
+});
+// the edge is a veneered ply side, not more planks: keep it simple and quiet
+// the plinth edge stays the pale studio colour: the Cycles bake carries that
+// same albedo on the sides, and a tan edge would make lab02b's stage differ
+const plinthEdge = new THREE.MeshStandardMaterial({ color: 0xe6dfd0, roughness: 0.9, metalness: 0 });
+
 const plinth = new THREE.Mesh(
   new THREE.BoxGeometry(3.2, 0.24, 3.2),
-  new THREE.MeshStandardMaterial({ color: 0xe6dfd0, roughness: 0.9, metalness: 0 })
+  // box material order: +x, -x, +y, -y, +z, -z
+  [plinthEdge, plinthEdge, plinthTop, plinthEdge, plinthEdge, plinthEdge]
 );
 plinth.position.y = 0.12;
 plinth.castShadow = true;
@@ -129,15 +154,15 @@ function contactShadow() {
   c.width = c.height = 256;
   const ctx = c.getContext('2d');
   const g = ctx.createRadialGradient(128, 128, 8, 128, 128, 124);
-  g.addColorStop(0.00, 'rgba(0,0,0,0.60)');
-  g.addColorStop(0.45, 'rgba(0,0,0,0.22)');
+  g.addColorStop(0.00, 'rgba(0,0,0,0.50)');
+  g.addColorStop(0.45, 'rgba(0,0,0,0.16)');
   g.addColorStop(1.00, 'rgba(0,0,0,0)');
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, 256, 256);
   const tex = new THREE.CanvasTexture(c);
   const mesh = new THREE.Mesh(
     new THREE.PlaneGeometry(2.4, 2.4),
-    new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, opacity: 0.7 })
+    new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, opacity: 0.5 })
   );
   mesh.rotation.x = -Math.PI / 2;
   mesh.position.y = PLINTH_TOP + 0.004;
@@ -267,7 +292,7 @@ const OBJECTS = [
     height: 0.95,
     env: 1.0,
     lift: 0,
-    contact: 2.4,
+    contact: 1.15,
   },
   {
     id: 'pot',
@@ -277,7 +302,7 @@ const OBJECTS = [
     height: 0.66,
     env: 1.9, // a metal lit only by a 0.5 strength environment goes matte
     lift: -0.15,
-    contact: 1.2,
+    contact: 0.78,
   },
 ];
 

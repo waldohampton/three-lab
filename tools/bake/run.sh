@@ -19,6 +19,8 @@ rm -rf "$WINTMP/input/chair" "$WINTMP/input/pot" "$WINTMP/input/hdri"
 cp -r "$REPO/lab02/assets/chair" "$WINTMP/input/"
 cp -r "$REPO/lab02/assets/pot" "$WINTMP/input/"
 cp -r "$REPO/lab02/assets/hdri" "$WINTMP/input/"
+mkdir -p "$WINTMP/input/floor"
+cp "$REPO/lab02/assets/stage/bamboo_floor_diff.jpg" "$WINTMP/input/floor/"
 cp "$REPO/tools/bake/stage_bake.py" "$WINTMP/stage_bake.py"
 
 # a /mnt/c path is relative to the UNC cwd for a Windows process: use a drive path
@@ -26,7 +28,8 @@ WINSCRIPT="C:\\Users\\waldo\\AppData\\Local\\Temp\\bake\\stage_bake.py"
 "$BLENDER" --background --python "$WINSCRIPT" -- \
   --in "C:\\Users\\waldo\\AppData\\Local\\Temp\\bake\\input" \
   --out "C:\\Users\\waldo\\AppData\\Local\\Temp\\bake\\out" \
-  --samples "$SAMPLES" --res "$RES" --preview "$PREVIEW"
+  --samples "$SAMPLES" --res "$RES" --preview "$PREVIEW" \
+  --floor "C:\\Users\\waldo\\AppData\\Local\\Temp\\bake\\input\\floor\\bamboo_floor_diff.jpg"
 
 mkdir -p "$REPO/lab02/assets/stage"
 cp "$WINTMP/out/stage_chair.png" "$REPO/lab02/assets/stage/"

@@ -35,7 +35,7 @@ from mathutils import Vector
 
 argv = sys.argv
 args = argv[argv.index("--") + 1:] if "--" in argv else []
-opt = {"in": None, "out": None, "res": 2048, "samples": 128, "preview": 1}
+opt = {"in": None, "out": None, "res": 2048, "samples": 128, "preview": 1, "floor": None}
 for i in range(0, len(args) - 1, 2):
     opt[args[i].lstrip("-")] = args[i + 1]
 IN_DIR = opt["in"]
@@ -188,10 +188,27 @@ def build_stage():
         c = rgb3(G["floor_colour"] if pi < quad_count else G["plinth_colour"])
         for li in poly.loop_indices:
             col.data[li].color = c
+
+    # The plinth top is bamboo flooring in the live page, so the bake has to
+    # carry the same planks or the "same stage" claim is a lie. Second UV layer
+    # for the plank atlas, plus a mask so only the top face samples it: the
+    # floor and the sides keep the vertex colour.
+    plank = me.uv_layers.new(name="plankUV")
+    mask = me.color_attributes.new(name="plankmask", type="FLOAT_COLOR", domain="CORNER")
+    for pi, poly in enumerate(me.polygons):
+        on = 1.0 if pi == quad_count else 0.0
+        for li in poly.loop_indices:
+            vi = me.loops[li].vertex_index
+            vx, vy, _vz = me.vertices[vi].co
+            if on:
+                plank.data[li].uv = ((vx + w) / (2.0 * w), (vy + w) / (2.0 * w))
+            else:
+                plank.data[li].uv = (0.5, 0.5)
+            mask.data[li].color = (on, on, on, 1.0)
     return ob
 
 
-def make_material(name, roughness, image):
+def make_material(name, roughness, image, floor_image=None):
     mat = bpy.data.materials.new(name)
     mat.use_nodes = True
     nt = mat.node_tree
@@ -200,7 +217,25 @@ def make_material(name, roughness, image):
     bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
     attr = nt.nodes.new("ShaderNodeVertexColor")
     attr.layer_name = "albedo"
-    nt.links.new(attr.outputs["Color"], bsdf.inputs["Base Color"])
+    if floor_image is not None:
+        uvn = nt.nodes.new("ShaderNodeUVMap")
+        uvn.uv_map = "plankUV"
+        planks = nt.nodes.new("ShaderNodeTexImage")
+        planks.image = floor_image
+        maskn = nt.nodes.new("ShaderNodeVertexColor")
+        maskn.layer_name = "plankmask"
+        mix = nt.nodes.new("ShaderNodeMix")
+        mix.data_type = "RGBA"
+        mix.blend_type = "MIX"
+        mix.clamp_factor = True
+        nt.links.new(uvn.outputs["UV"], planks.inputs["Vector"])
+        nt.links.new(maskn.outputs["Color"], mix.inputs[0])
+        nt.links.new(attr.outputs["Color"], mix.inputs[6])   # A, RGBA
+        nt.links.new(planks.outputs["Color"], mix.inputs[7])  # B, RGBA
+        nt.links.new(mix.outputs[2], bsdf.inputs["Base Color"])  # Result, RGBA
+        print("floor planks wired, mix inputs", [s.name for s in mix.inputs][:10])
+    else:
+        nt.links.new(attr.outputs["Color"], bsdf.inputs["Base Color"])
     bsdf.inputs["Roughness"].default_value = roughness
     bsdf.inputs["Metallic"].default_value = 0.0
     nt.links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
@@ -473,7 +508,12 @@ print("STAGE triangles", stage_tris)
 bake_image = bpy.data.images.new("stage_bake", RES, RES, alpha=False, float_buffer=True)
 bake_image.colorspace_settings.name = "Non-Color"
 
-stage.data.materials.append(make_material("stage", 0.95, bake_image))
+floor_img = None
+if opt["floor"]:
+    floor_img = bpy.data.images.load(opt["floor"])
+    floor_img.colorspace_settings.name = "sRGB"
+    print("floor image", floor_img.size[0], floor_img.size[1])
+stage.data.materials.append(make_material("stage", 0.95, bake_image, floor_img))
 
 OBJECTS = [
     ("chair", os.path.join(IN_DIR, "chair", "mid_century_lounge_chair_1k.gltf"), 0.95),
