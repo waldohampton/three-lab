@@ -350,4 +350,21 @@ document.querySelectorAll('.reveal').forEach((el, i) => {
   io.observe(el);
 });
 
+/* ---------- nav: keep the active link honest as you scroll ---------- */
+
+const navLinks = [...document.querySelectorAll('.links a')];
+const sections = navLinks
+  .map((a) => document.querySelector(a.getAttribute('href')))
+  .filter(Boolean);
+
+const navIO = new IntersectionObserver((entries) => {
+  for (const entry of entries) {
+    if (!entry.isIntersecting) continue;
+    const id = '#' + entry.target.id;
+    navLinks.forEach((a) => a.classList.toggle('is-active', a.getAttribute('href') === id));
+  }
+}, { rootMargin: '-45% 0px -45% 0px' });
+
+sections.forEach((s) => navIO.observe(s));
+
 requestAnimationFrame(() => readProgress());
