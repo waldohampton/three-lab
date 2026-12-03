@@ -276,8 +276,14 @@ if (renderer) {
 
     const k = sample(scrollProgress);
 
-    camera.position.set(k.cam[0], k.cam[1], k.cam[2]);
-    camera.lookAt(k.focus, k.cam[1] * 0.35 - pointer.y * 0.06, 0);
+    // portrait: pull back, centre the object, lift it above the text block
+    const narrow = innerWidth / innerHeight < 0.9;
+    const camZ = k.cam[2] + (narrow ? 2.1 : 0);
+    const focusX = narrow ? 0 : k.focus;
+    const lookY = narrow ? -0.62 : k.cam[1] * 0.35 - pointer.y * 0.06;
+
+    camera.position.set(k.cam[0] * (narrow ? 0.35 : 1), k.cam[1], camZ);
+    camera.lookAt(focusX, lookY, 0);
 
     // fill light rides with the camera, a touch high and off to one side
     fill.position.set(
