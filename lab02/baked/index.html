@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Three Lab 02b — the baked stage</title>
+<title>Three Lab 02b: the baked stage</title>
 <meta name="description" content="The same plinth and floor as Lab 02, with the sunlight and the object shadow baked into a 2k texture by Cycles. The object stays lit live. Measured before and after.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -72,7 +72,7 @@
       Cycles then bakes combined light into one 2k atlas per object, 128 samples, denoised. Two
       bakes: one with the chair's shadow, one with the pot's.
     </p>
-    <p class="code-note reveal">bpy → Cycles bake → AgX → PNG → MeshBasicMaterial</p>
+    <p class="code-note reveal">bpy, Cycles bake, AgX, PNG, MeshBasicMaterial</p>
     <p class="body reveal">
       The atlas is hand laid out. The plinth top gets 640 px of the map, about 200 px per metre,
       because that is where the shadow lands. The floor is a warped grid, dense around the plinth
@@ -106,7 +106,7 @@
         <tr><th scope="row">Stage receives the sun shadow</th><td>yes</td><td>no, it is in the texture</td></tr>
         <tr><th scope="row">Stage materials</th><td>2 standard, lit, shadowed</td><td>1 basic, unlit</td></tr>
         <tr><th scope="row">Post passes</th><td>3: render, bloom, output</td><td>0</td></tr>
-        <tr><th scope="row">Textures in memory</th><td>25</td><td>12</td></tr>
+        <tr><th scope="row">Textures in memory</th><td>27</td><td>12</td></tr>
         <tr><th scope="row">Stage texture</th><td>none, procedural</td><td>1 at 2048 by 2048</td></tr>
         <tr><th scope="row">Stage asset bytes</th><td>0</td><td>4.5 MB: GLB 58 KB, two maps 2.2 MB each</td></tr>
         <tr><th scope="row">Bake, CPU, 128 samples</th><td>n/a</td><td>4.1 min chair, 3.1 min pot</td></tr>

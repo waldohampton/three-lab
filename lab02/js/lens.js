@@ -26,15 +26,15 @@ import { BokehPass } from 'three/addons/postprocessing/BokehPass.js';
 // defocus. Bigger number, shallower depth of field. These two are tuned
 // against the scene, not copied from a formula: wide framing is nearly
 // flat, the close keyframe has a visible falloff down the plinth.
-const APERTURE_WIDE = 0.0024;
-const APERTURE_CLOSE = 0.0032;
+const APERTURE_WIDE = 0.0006;
+const APERTURE_CLOSE = 0.0009;
 
 // Cap on the blur, in uv. At the close keyframe 0.022 is a radius of
 // roughly 6px at 720p on the far floor, which is where a surface stops
 // reading as a surface. Wide framing keeps this low: everything is
 // further away there, so a small cap is all the softness it needs.
 const BLUR_WIDE = 0.008;
-const BLUR_CLOSE = 0.022;
+const BLUR_CLOSE = 0.028;
 
 // Focus racks over roughly a third of a second. Fast enough to feel
 // deliberate on a swap, slow enough that it is a move, not a cut.

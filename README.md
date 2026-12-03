@@ -93,6 +93,13 @@ over about a third of a second, so the pill or `o` racks the plane to the new su
 snapping. Aperture and the blur cap both ramp with scroll: nearly flat in the wide opening shot, a
 visible falloff at the close keyframe. `f` toggles the pass and the post readout reads `dof`.
 
+The first tuning pass was wrong and the measurement caught it. `BokehShader` blurs by
+`(focus - depth) * aperture`, so the aperture that looks right on a distant backdrop also eats the
+subject when the subject is a metre deep: at aperture 0.0032 the chair kept 56 percent of its own
+high-frequency detail, which reads as a soft focus shot, not a sharp one. Dropping to 0.0009 at the
+close keyframe keeps 82 percent of the chair while the floor and backdrop, ten to forty metres
+behind the plane, still clamp out to the full blur radius. Stop down, let the distance do the work.
+
 Rules learned the hard way:
 
 - **`antialias: true` does nothing once a composer exists.** The renderer's MSAA only
