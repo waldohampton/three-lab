@@ -19,7 +19,8 @@ python3 serve.py 8124
 Hosted on GitHub Pages from `master` (repo root, no build step), so the live URL is
 just these files. Push to master and Pages rebuilds in about a minute.
 
-Press `d` for the dev readout (fps, three revision, draw calls, scroll progress).
+Press `d` for the dev readout (fps, three revision, draw calls, scroll progress),
+`p` for the bloom pass, `a` to flip the composer's MSAA on and off.
 
 ## What is in here
 
@@ -66,6 +67,13 @@ with VSM soft shadows, a contact decal, and one bloom pass.
 
 Rules learned the hard way:
 
+- **`antialias: true` does nothing once a composer exists.** The renderer's MSAA only
+  applies to its default framebuffer; the moment an EffectComposer renders the scene into
+  a texture, that texture is what gets sampled, and it has zero samples unless you build
+  it with `samples: 4`. Every silhouette stair-steps at 1x device pixel ratio and it is
+  easy to blame the model. Pass a multisampled `WebGLRenderTarget` as the composer's
+  second argument, set `samples` on both buffers (clone has not always carried it), and
+  press `a` to flip it live.
 - **The HDRI goes in `scene.environment`, not `scene.background`.** As a background a sunny sky is
   a five-stop white frame and the subject disappears. Use a pale gradient backdrop instead, with
   the fog colour matched to the gradient below the horizon, and the seam vanishes.

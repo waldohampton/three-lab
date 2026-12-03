@@ -170,7 +170,19 @@ scene.add(bounce);
 
 /* ---------- post ---------- */
 
-const composer = new EffectComposer(renderer);
+// MSAA on the composer's own buffer. `antialias: true` on the renderer only ever
+// applied to the default framebuffer, and the moment a composer renders the scene
+// into a texture that path is gone: the target had zero samples, so every
+// silhouette stair-stepped and the chair's wooden rim showed it worst.
+const AA_SAMPLES = new URLSearchParams(location.search).get('aa') === '0' ? 0 : 4;
+const cssW = canvas.clientWidth || innerWidth;
+const cssH = canvas.clientHeight || innerHeight;
+const sceneBuffer = new THREE.WebGLRenderTarget(cssW, cssH, {
+  type: THREE.HalfFloatType, // linear HDR, the bloom threshold assumes it
+  samples: AA_SAMPLES,
+});
+const composer = new EffectComposer(renderer, sceneBuffer);
+composer.renderTarget2.samples = AA_SAMPLES; // clone() has not always carried samples
 composer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.6));
 composer.addPass(new RenderPass(scene, camera));
 
@@ -280,6 +292,16 @@ addEventListener('keydown', (e) => {
   if (e.key === 'p' || e.key === 'P') {
     bloom.enabled = !bloom.enabled;
     hudPost.textContent = bloom.enabled ? 'bloom' : 'off';
+  }
+  // flip AA on and off while looking at an edge: samples live on the render
+  // target, so the buffer has to be rebuilt for the change to take
+  if (e.key === 'a' || e.key === 'A') {
+    const next = sceneBuffer.samples > 0 ? 0 : (AA_SAMPLES || 4);
+    sceneBuffer.samples = next;
+    composer.renderTarget2.samples = next;
+    sceneBuffer.dispose();
+    composer.renderTarget2.dispose();
+    hudPost.textContent = (bloom.enabled ? 'bloom' : 'off') + (next ? ' / msaa' : ' / no aa');
   }
 });
 hudPost.textContent = 'bloom';
