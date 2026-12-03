@@ -1,0 +1,50 @@
+# Three Lab 01
+
+A working study of the "one object, rendered like film" play: a single faceted
+metal column, lit live, with the camera driven by scroll. Modelled on the
+techniques behind the 2026 Three.js gallery picks (Oryzo, Hubtown).
+
+No build step. No framework. Three files.
+
+## Run
+
+```bash
+python3 serve.py 8124
+# http://localhost:8124
+```
+
+Press `d` for the dev readout (fps, three revision, draw calls, scroll progress).
+
+## What is in here
+
+| File | Job |
+|---|---|
+| `index.html` | real HTML content first, so the page is readable and indexable without the canvas |
+| `css/main.css` | type scale, scrim, grid overlay, CSS grain |
+| `js/main.js` | three.js r187 scene, GLSL backdrop, Lenis smooth scroll, scroll keyframes |
+
+## The four techniques, and where they live
+
+1. **Scroll as the only timeline.** `readProgress()` turns scroll height into 0..1.
+   `sample()` interpolates camera position, object rotation and focus point from that
+   one number. Nothing is triggered by a timer, so a stalled scroll freezes the frame.
+2. **One object with real material response.** `MeshPhysicalMaterial`, metalness 1,
+   roughness 0.11, clearcoat 1, flat shading on a 6-sided cylinder. Lit by a room
+   environment plus three point lights.
+3. **Camera-follow fill light.** A near-black metal object reads as background at
+   close camera range. A fill light repositioned to the camera each frame keeps the
+   front face legible without lifting the blacks.
+4. **A shader backdrop, not a photograph.** Full-screen fragment shader: two passes
+   of domain-warped fbm noise, a warm column that drifts with scroll, pointer-tracked
+   light, vignette, in-shader grain. CSS grain sits on top of the whole page.
+
+## Budget
+
+3 draw calls, ~4.5k triangles. The cost is fill rate: the backdrop shader runs per
+pixel every frame, so device pixel ratio is capped at 1.75.
+
+## Known next steps
+
+- WebGPU renderer with a WebGL fallback (three's `WebGPURenderer`, TSL materials).
+- A second object state: swap geometry on a scroll beat rather than moving the camera only.
+- Mobile: currently the object sits behind the text column. Worth its own pass.
