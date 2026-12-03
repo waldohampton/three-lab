@@ -5,6 +5,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { createLens } from './lens.js';
 import Lenis from 'lenis';
 
 /* ------------------------------------------------------------------ *
@@ -196,6 +197,14 @@ const bloom = new UnrealBloomPass(
 composer.addPass(bloom);
 composer.addPass(new OutputPass());
 
+// Depth of field: the object stays sharp, the plinth and backdrop fall off.
+// It owns its `f` key and its slot in the HUD post line; this file only
+// hands it the subject and the scroll progress each frame.
+const lens = createLens({
+  composer, scene, camera,
+  state: () => ({ bloom: bloom.enabled, aa: sceneBuffer.samples }),
+});
+
 /* ---------- scroll keyframes ---------- */
 
 const KEYS = [
@@ -345,14 +354,13 @@ const hud = document.querySelector('#hud');
 const hudFps = document.querySelector('#hud-fps');
 const hudDraws = document.querySelector('#hud-draws');
 const hudTris = document.querySelector('#hud-tris');
-const hudPost = document.querySelector('#hud-post');
 document.querySelector('#hud-engine').textContent = 'three.js r' + THREE.REVISION;
 
 addEventListener('keydown', (e) => {
   if (e.key === 'd' || e.key === 'D') hud.hidden = !hud.hidden;
   if (e.key === 'p' || e.key === 'P') {
     bloom.enabled = !bloom.enabled;
-    hudPost.textContent = bloom.enabled ? 'bloom' : 'off';
+    lens.sync();
   }
   // flip AA on and off while looking at an edge: samples live on the render
   // target, so the buffer has to be rebuilt for the change to take
@@ -362,11 +370,11 @@ addEventListener('keydown', (e) => {
     composer.renderTarget2.samples = next;
     sceneBuffer.dispose();
     composer.renderTarget2.dispose();
-    hudPost.textContent = (bloom.enabled ? 'bloom' : 'off') + (next ? ' / msaa' : ' / no aa');
+    lens.sync();
   }
   if (e.key === 'o' || e.key === 'O') cycleObject();
 });
-hudPost.textContent = 'bloom';
+lens.sync();
 
 /* ---------- loop ---------- */
 
@@ -400,6 +408,9 @@ function frame() {
     (narrow ? 0.02 : k.target[1]) + focusY,
     narrow ? 0 : k.target[2]
   );
+
+  // hold the focus plane on the active object, whichever one that is
+  lens.update(dt, objects[active] && objects[active].model, scrollProgress);
 
   composer.render();
 
@@ -449,7 +460,7 @@ Promise.all([loadSky(), Promise.allSettled(OBJECTS.map(loadObject))])
     loader.remove();
     renderer.setAnimationLoop(frame);
     window.__lab = {
-      THREE, renderer, scene, camera, composer, bloom, objects, cycleObject,
+      THREE, renderer, scene, camera, composer, bloom, lens, objects, cycleObject,
       get progress() { return scrollProgress; },
       setObject: showObject,
     };
