@@ -52,4 +52,7 @@ pixel every frame, so device pixel ratio is capped at 1.75.
 
 - WebGPU renderer with a WebGL fallback (three's `WebGPURenderer`, TSL materials).
 - A second object state: swap geometry on a scroll beat rather than moving the camera only.
-- Mobile: currently the object sits behind the text column. Worth its own pass.
+- Mobile: portrait now pulls the camera back, centres the column and lifts it above the
+  text. Still wants a real phone pass.
+- Scroll stability: the canvas is sized with `lvh` and progress uses a cached track height,
+  so a phone URL bar collapsing cannot resize the object or move the camera.

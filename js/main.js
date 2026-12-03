@@ -19,8 +19,27 @@ const lenis = new Lenis({
 
 let scrollProgress = 0;
 
+// Phone URL bars change innerHeight mid-scroll. Cache the height and only
+// refresh it on a real resize (width change, desktop window drag), so a bar
+// appearing or hiding never nudges progress and therefore never moves the camera.
+let viewH = innerHeight;
+let trackH = document.documentElement.scrollHeight;
+let lastW = innerWidth;
+
+function refreshMetrics() {
+  viewH = innerHeight;
+  trackH = document.documentElement.scrollHeight;
+}
+
 function readProgress() {
-  const max = document.documentElement.scrollHeight - innerHeight;
+  // pin the last frame exactly when the page is actually at its end, then use
+  // the cached track height so a shifting URL bar cannot drag the camera around
+  const liveMax = document.documentElement.scrollHeight - innerHeight;
+  if (liveMax > 0 && scrollY >= liveMax - 2) {
+    scrollProgress = 1;
+    return;
+  }
+  const max = trackH - viewH;
   scrollProgress = max > 0 ? Math.min(1, Math.max(0, scrollY / max)) : 0;
 }
 
@@ -326,15 +345,26 @@ if (renderer) {
   /* ---------- resize ---------- */
 
   function resize() {
-    const w = innerWidth;
-    const h = innerHeight;
-    renderer.setSize(w, h);
+    const w = canvas.clientWidth || innerWidth;
+    const h = canvas.clientHeight || innerHeight;
+    renderer.setSize(w, h, false);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     bgMat.uniforms.uRes.value.set(w, h);
+
+    // refresh only on a real resize: width change (orientation, window drag)
+    // or a height jump too big to be a phone URL bar (those are 60-120px)
+    const widthChanged = Math.abs(innerWidth - lastW) > 1;
+    const bigHeightChange = Math.abs(innerHeight - viewH) > 260;
+    if (widthChanged || bigHeightChange) {
+      refreshMetrics();
+    }
+    lastW = innerWidth;
   }
 
   addEventListener('resize', resize);
+  if ('ResizeObserver' in window) new ResizeObserver(resize).observe(canvas);
+  resize();
 
   // sanity handle for the dev bench
   window.__lab = { THREE, renderer, scene, camera, get progress() { return scrollProgress; } };
@@ -363,14 +393,32 @@ const sections = navLinks
   .map((a) => document.querySelector(a.getAttribute('href')))
   .filter(Boolean);
 
-const navIO = new IntersectionObserver((entries) => {
-  for (const entry of entries) {
-    if (!entry.isIntersecting) continue;
-    const id = '#' + entry.target.id;
-    navLinks.forEach((a) => a.classList.toggle('is-active', a.getAttribute('href') === id));
-  }
-}, { rootMargin: '-45% 0px -45% 0px' });
+let navTick = false;
 
-sections.forEach((s) => navIO.observe(s));
+function updateNav() {
+  navTick = false;
+  const mid = innerHeight / 2;
+  let best = null;
+  let bestDist = Infinity;
+  for (const section of sections) {
+    const r = section.getBoundingClientRect();
+    if (r.bottom < 0 || r.top > innerHeight) continue;
+    const dist = Math.abs(r.top + r.height / 2 - mid);
+    if (dist < bestDist) {
+      bestDist = dist;
+      best = section;
+    }
+  }
+  if (!best) return;
+  navLinks.forEach((a) => a.classList.toggle('is-active', a.getAttribute('href') === '#' + best.id));
+}
+
+addEventListener('scroll', () => {
+  if (navTick) return;
+  navTick = true;
+  requestAnimationFrame(updateNav);
+}, { passive: true });
+
+updateNav();
 
 requestAnimationFrame(() => readProgress());
