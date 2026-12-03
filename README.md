@@ -74,6 +74,25 @@ point because a 30cm pot is not framed like an 84cm chair. Metals need more envi
 cloth: the pot sets `envMapIntensity` 1.9 against the chair's 1.0, because a metal's only light
 is the sky reflection and at 0.5 scene intensity it reads as matte clay.
 
+### The lens
+
+Sharp to the horizon reads as a render. A depth of field pass rides after bloom and puts a focus
+plane on the active object, so the plinth and the far floor fall away from it.
+
+The implementation is three's `BokehPass`, and the cost is measured, not guessed: with bloom on and
+the chair in frame at 625x420, a frame went from 23 draw calls and 6,196 triangles to 33 and
+12,379. It adds one full scene submission (9 draw calls, a second copy of every triangle) plus a
+fullscreen quad. The pass re-renders the scene into its own depth target with a
+`MeshDepthMaterial`, shadow map included. The cheaper route would be a shader reading a depth
+texture off the composer's buffer, but that buffer is multisampled (`samples: 4`) and a
+multisampled depth attachment cannot be sampled as a texture without a resolve three does not do.
+Trading MSAA for a cheaper blur is the wrong trade on this page.
+
+Focus is the distance from the camera to the active object measured along the view axis, eased
+over about a third of a second, so the pill or `o` racks the plane to the new subject instead of
+snapping. Aperture and the blur cap both ramp with scroll: nearly flat in the wide opening shot, a
+visible falloff at the close keyframe. `f` toggles the pass and the post readout reads `dof`.
+
 Rules learned the hard way:
 
 - **`antialias: true` does nothing once a composer exists.** The renderer's MSAA only
@@ -94,3 +113,9 @@ Rules learned the hard way:
   `radius` and `blurSamples` gives the penumbra a daylight sun actually has.
 - **Objects float without contact darkening.** A radial alpha decal under the subject is cheap and
   fixes it faster than an AO pass.
+- **A depth of field pass is a second scene render, not a filter.** `BokehPass` draws the whole
+  scene again into a depth target before it blurs. Budget it like a pass, not like a blit: it is
+  the expensive one in this chain, and it doubles triangles and draw calls.
+- **Multisampled targets hold no readable depth.** Depth of field wants a depth texture; a target
+  built with `samples: 4` does not give you one you can sample, so the choice is a second depth
+  render or no MSAA. Pick deliberately and say which.
