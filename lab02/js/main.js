@@ -1,0 +1,401 @@
+import * as THREE from 'three';
+import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import Lenis from 'lenis';
+
+/* ------------------------------------------------------------------ *
+ *  Lab 02: daylight. Real sky, real scans, live shadows.
+ *  The difference from Lab 01 is light and assets, not engine.
+ * ------------------------------------------------------------------ */
+
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const canvas = document.querySelector('#stage');
+
+/* ---------- scroll ---------- */
+
+const lenis = new Lenis({ lerp: reduceMotion ? 1 : 0.085, smoothWheel: !reduceMotion });
+
+let scrollProgress = 0;
+let viewH = innerHeight;
+let trackH = document.documentElement.scrollHeight;
+let lastW = innerWidth;
+
+function refreshMetrics() {
+  viewH = innerHeight;
+  trackH = document.documentElement.scrollHeight;
+}
+
+function readProgress() {
+  const liveMax = document.documentElement.scrollHeight - innerHeight;
+  if (liveMax > 0 && scrollY >= liveMax - 2) {
+    scrollProgress = 1;
+    return;
+  }
+  const max = trackH - viewH;
+  scrollProgress = max > 0 ? Math.min(1, Math.max(0, scrollY / max)) : 0;
+}
+
+/* ---------- pointer ---------- */
+
+const pointer = { x: 0, y: 0, tx: 0, ty: 0 };
+addEventListener('pointermove', (e) => {
+  pointer.tx = (e.clientX / innerWidth) * 2 - 1;
+  pointer.ty = (e.clientY / innerHeight) * 2 - 1;
+}, { passive: true });
+
+/* ---------- renderer ---------- */
+
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.6));
+renderer.setSize(canvas.clientWidth || innerWidth, canvas.clientHeight || innerHeight, false);
+renderer.toneMapping = THREE.AgXToneMapping;
+renderer.toneMappingExposure = 0.9;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.VSMShadowMap; // soft-edged shadows, closest to daylight
+renderer.setClearColor(0xefece5, 1);
+
+/* ---------- scene ---------- */
+
+const scene = new THREE.Scene();
+scene.background = backdrop();
+scene.fog = new THREE.Fog(0xe9e7df, 10, 42);
+
+// A pale studio gradient, not the sky. The HDRI stays for light and reflection only:
+// as a background it is a 5-stop white frame and swallows the subject.
+function backdrop() {
+  const W = 8;
+  const H = 512;
+  const c = document.createElement('canvas');
+  c.width = W;
+  c.height = H;
+  const ctx = c.getContext('2d');
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0.00, '#cfdde8');
+  g.addColorStop(0.34, '#e2e4e3');
+  g.addColorStop(0.50, '#e9e7df');
+  g.addColorStop(1.00, '#e9e7df'); // constant below the horizon: the fog colour
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, W, H);
+
+  // dither the gradient by a level or two, or 8-bit banding shows on big screens
+  const img = ctx.getImageData(0, 0, W, H);
+  for (let i = 0; i < img.data.length; i += 4) {
+    const n = (Math.random() - 0.5) * 3;
+    img.data[i] = Math.max(0, Math.min(255, img.data[i] + n));
+    img.data[i + 1] = Math.max(0, Math.min(255, img.data[i + 1] + n));
+    img.data[i + 2] = Math.max(0, Math.min(255, img.data[i + 2] + n));
+  }
+  ctx.putImageData(img, 0, 0);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearFilter;
+  return tex;
+}
+
+const camera = new THREE.PerspectiveCamera(34, innerWidth / innerHeight, 0.1, 120);
+camera.position.set(2.9, 1.8, 4.4);
+
+/* ---------- ground and stage ---------- */
+
+const ground = new THREE.Mesh(
+  new THREE.PlaneGeometry(90, 90),
+  new THREE.MeshStandardMaterial({ color: 0xada595, roughness: 0.96, metalness: 0 })
+);
+ground.rotation.x = -Math.PI / 2;
+ground.receiveShadow = true;
+scene.add(ground);
+
+const plinth = new THREE.Mesh(
+  new THREE.BoxGeometry(3.2, 0.24, 3.2),
+  new THREE.MeshStandardMaterial({ color: 0xe6dfd0, roughness: 0.9, metalness: 0 })
+);
+plinth.position.y = 0.12;
+plinth.castShadow = true;
+plinth.receiveShadow = true;
+scene.add(plinth);
+
+const PLINTH_TOP = 0.24;
+
+// contact darkening under the chair: the cheapest fix for a floating object
+function contactShadow() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const ctx = c.getContext('2d');
+  const g = ctx.createRadialGradient(128, 128, 8, 128, 128, 124);
+  g.addColorStop(0.00, 'rgba(0,0,0,0.60)');
+  g.addColorStop(0.45, 'rgba(0,0,0,0.22)');
+  g.addColorStop(1.00, 'rgba(0,0,0,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 256, 256);
+  const tex = new THREE.CanvasTexture(c);
+  const mesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(2.4, 2.4),
+    new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, opacity: 0.7 })
+  );
+  mesh.rotation.x = -Math.PI / 2;
+  mesh.position.y = PLINTH_TOP + 0.004;
+  return mesh;
+}
+
+scene.add(contactShadow());
+
+/* ---------- lights: one sun and one bounce ---------- */
+
+const sun = new THREE.DirectionalLight(0xfff2dc, 3.6);
+sun.position.set(-4.5, 7.0, 6.0);
+sun.castShadow = true;
+sun.shadow.mapSize.set(1024, 1024); // coarser map plus VSM blur reads as daylight
+sun.shadow.camera.near = 0.5;
+sun.shadow.camera.far = 40;
+sun.shadow.camera.left = -5;
+sun.shadow.camera.right = 5;
+sun.shadow.camera.top = 5;
+sun.shadow.camera.bottom = -5;
+sun.shadow.bias = -0.0004;
+sun.shadow.normalBias = 0.02;
+sun.shadow.radius = 14;
+sun.shadow.blurSamples = 24;
+scene.add(sun);
+
+// cool bounce from the opposite side, no shadow: cheap, sells the direction
+const bounce = new THREE.DirectionalLight(0xc2d6ff, 0.4);
+bounce.position.set(5, 3, -4);
+scene.add(bounce);
+
+/* ---------- post ---------- */
+
+const composer = new EffectComposer(renderer);
+composer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.6));
+composer.addPass(new RenderPass(scene, camera));
+
+const bloom = new UnrealBloomPass(
+  new THREE.Vector2(innerWidth, innerHeight),
+  0.45,  // strength
+  0.6,   // radius
+  1.6    // threshold: linear HDR, so 0.95 blooms the whole floor
+);
+composer.addPass(bloom);
+composer.addPass(new OutputPass());
+
+/* ---------- scroll keyframes ---------- */
+
+const KEYS = [
+  { p: 0.00, cam: [2.6, 1.65, 3.5], target: [-0.80, 0.80, 0] },
+  { p: 0.34, cam: [-2.2, 1.40, 3.1], target: [-0.75, 0.84, 0] },
+  { p: 0.68, cam: [-0.95, 0.42, 2.7], target: [-0.70, 0.62, 0] },
+  { p: 1.00, cam: [0.80, 1.00, 1.75], target: [-0.65, 0.86, 0] },
+];
+
+const smooth = (t) => t * t * (3 - 2 * t);
+
+function sample(progress) {
+  let a = KEYS[0];
+  let b = KEYS[KEYS.length - 1];
+  for (let i = 0; i < KEYS.length - 1; i++) {
+    if (progress >= KEYS[i].p && progress <= KEYS[i + 1].p) {
+      a = KEYS[i];
+      b = KEYS[i + 1];
+      break;
+    }
+  }
+  const span = b.p - a.p || 1;
+  const t = smooth(Math.min(1, Math.max(0, (progress - a.p) / span)));
+  const mix = (x, y) => x + (y - x) * t;
+  return {
+    cam: [mix(a.cam[0], b.cam[0]), mix(a.cam[1], b.cam[1]), mix(a.cam[2], b.cam[2])],
+    target: [mix(a.target[0], b.target[0]), mix(a.target[1], b.target[1]), 0],
+  };
+}
+
+/* ---------- load: sky first, then the scan ---------- */
+
+const loader = document.createElement('div');
+loader.className = 'loader';
+loader.textContent = 'loading sky and chair';
+document.body.appendChild(loader);
+
+const pmrem = new THREE.PMREMGenerator(renderer);
+pmrem.compileEquirectangularShader();
+
+async function loadSky() {
+  const tex = await new RGBELoader().loadAsync('./assets/hdri/kloofendal_1k.hdr');
+  tex.mapping = THREE.EquirectangularReflectionMapping;
+  scene.environment = pmrem.fromEquirectangular(tex).texture;
+  scene.environmentIntensity = 0.5;
+  return tex;
+}
+
+async function loadChair() {
+  const gltf = await new GLTFLoader().loadAsync('./assets/chair/mid_century_lounge_chair_1k.gltf');
+  const model = gltf.scene;
+
+  // real-world scale is not guaranteed: normalise to chair height, sit it on the plinth
+  const box = new THREE.Box3().setFromObject(model);
+  const size = new THREE.Vector3();
+  box.getSize(size);
+  const height = size.y || 1;
+  const scale = 0.95 / height;
+  model.scale.setScalar(scale);
+
+  const scaledBox = new THREE.Box3().setFromObject(model);
+  const center = new THREE.Vector3();
+  scaledBox.getCenter(center);
+  model.position.x -= center.x;
+  model.position.z -= center.z;
+  model.position.y += PLINTH_TOP - scaledBox.min.y;
+
+  model.traverse((child) => {
+    if (!child.isMesh) return;
+    child.castShadow = true;
+    child.receiveShadow = true;
+    const mats = Array.isArray(child.material) ? child.material : [child.material];
+    for (const m of mats) {
+      if (!m) continue;
+      m.envMapIntensity = 1.0;
+      if (m.map) m.map.anisotropy = renderer.capabilities.getMaxAnisotropy();
+    }
+  });
+
+  scene.add(model);
+  return model;
+}
+
+/* ---------- hud ---------- */
+
+const hud = document.querySelector('#hud');
+const hudFps = document.querySelector('#hud-fps');
+const hudDraws = document.querySelector('#hud-draws');
+const hudTris = document.querySelector('#hud-tris');
+const hudPost = document.querySelector('#hud-post');
+document.querySelector('#hud-engine').textContent = 'three.js r' + THREE.REVISION;
+
+addEventListener('keydown', (e) => {
+  if (e.key === 'd' || e.key === 'D') hud.hidden = !hud.hidden;
+  if (e.key === 'p' || e.key === 'P') {
+    bloom.enabled = !bloom.enabled;
+    hudPost.textContent = bloom.enabled ? 'bloom' : 'off';
+  }
+});
+hudPost.textContent = 'bloom';
+
+/* ---------- loop ---------- */
+
+const clock = new THREE.Clock();
+let frames = 0;
+let hudClock = 0;
+
+function frame() {
+  const dt = Math.min(clock.getDelta(), 0.05);
+  const time = clock.elapsedTime;
+
+  lenis.raf(time * 1000);
+  readProgress();
+
+  pointer.x += (pointer.tx - pointer.x) * Math.min(1, dt * 3.0);
+  pointer.y += (pointer.ty - pointer.y) * Math.min(1, dt * 3.0);
+
+  const k = sample(scrollProgress);
+  const narrow = innerWidth / innerHeight < 0.9;
+  // portrait: pull back and aim low, so the chair sits above the text block
+  const camZ = k.cam[2] + (narrow ? 2.2 : 0);
+
+  camera.position.set(k.cam[0] * (narrow ? 0.3 : 1) + pointer.x * 0.12, k.cam[1], camZ);
+  camera.lookAt(narrow ? 0 : k.target[0], narrow ? 0.02 : k.target[1], narrow ? 0 : k.target[2]);
+
+  composer.render();
+
+  frames++;
+  hudClock += dt;
+  if (hudClock > 0.5) {
+    hudFps.textContent = Math.round(frames / hudClock);
+    hudDraws.textContent = renderer.info.render.calls;
+    hudTris.textContent = (renderer.info.render.triangles / 1000).toFixed(1) + 'k';
+    frames = 0;
+    hudClock = 0;
+  }
+}
+
+/* ---------- resize ---------- */
+
+function resize() {
+  const w = canvas.clientWidth || innerWidth;
+  const h = canvas.clientHeight || innerHeight;
+  renderer.setSize(w, h, false);
+  composer.setSize(w, h);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+
+  // a phone URL bar is 60-120px: ignore it, keep the cached metrics
+  const widthChanged = Math.abs(innerWidth - lastW) > 1;
+  const bigHeightChange = Math.abs(innerHeight - viewH) > 260;
+  if (widthChanged || bigHeightChange) refreshMetrics();
+  lastW = innerWidth;
+}
+
+addEventListener('resize', resize);
+if ('ResizeObserver' in window) new ResizeObserver(resize).observe(canvas);
+resize();
+
+/* ---------- go ---------- */
+
+Promise.all([loadSky(), loadChair()])
+  .then(() => {
+    loader.remove();
+    renderer.setAnimationLoop(frame);
+    window.__lab = { THREE, renderer, scene, camera, composer, bloom, get progress() { return scrollProgress; } };
+  })
+  .catch((err) => {
+    console.error('lab02 load failed', err);
+    loader.textContent = 'load failed: ' + err.message;
+    renderer.setAnimationLoop(frame);
+  });
+
+/* ---------- reveals and nav ---------- */
+
+const io = new IntersectionObserver((entries) => {
+  for (const entry of entries) {
+    if (entry.isIntersecting) {
+      entry.target.classList.add('in');
+      io.unobserve(entry.target);
+    }
+  }
+}, { threshold: 0.25 });
+
+document.querySelectorAll('.reveal').forEach((el, i) => {
+  el.style.transitionDelay = `${Math.min(i * 70, 420)}ms`;
+  io.observe(el);
+});
+
+const navLinks = [...document.querySelectorAll('.links a')].filter((a) => a.hash);
+const sections = navLinks.map((a) => document.querySelector(a.hash)).filter(Boolean);
+let navTick = false;
+
+function updateNav() {
+  navTick = false;
+  const mid = innerHeight / 2;
+  let best = null;
+  let bestDist = Infinity;
+  for (const section of sections) {
+    const r = section.getBoundingClientRect();
+    if (r.bottom < 0 || r.top > innerHeight) continue;
+    const dist = Math.abs(r.top + r.height / 2 - mid);
+    if (dist < bestDist) { bestDist = dist; best = section; }
+  }
+  if (!best) return;
+  navLinks.forEach((a) => a.classList.toggle('is-active', a.hash === '#' + best.id));
+}
+
+addEventListener('scroll', () => {
+  if (navTick) return;
+  navTick = true;
+  requestAnimationFrame(updateNav);
+}, { passive: true });
+
+updateNav();
+refreshMetrics();

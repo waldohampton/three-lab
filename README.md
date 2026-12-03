@@ -1,6 +1,7 @@
 # Three Lab 01
 
 Live: https://waldohampton.github.io/three-lab/
+Lab 02 (daylight): https://waldohampton.github.io/three-lab/lab02/
 
 A working study of the "one object, rendered like film" play: a single faceted
 metal column, lit live, with the camera driven by scroll. Modelled on the
@@ -56,3 +57,23 @@ pixel every frame, so device pixel ratio is capped at 1.75.
   text. Still wants a real phone pass.
 - Scroll stability: the canvas is sized with `lvh` and progress uses a cached track height,
   so a phone URL bar collapsing cannot resize the object or move the camera.
+
+## Lab 02: daylight
+
+`lab02/` is the same renderer under different light. Real HDRI sky (Poly Haven, CC0, 1k) for
+environment light only, AgX tone mapping, a scanned chair with diffuse/normal/ORM maps, a sun
+with VSM soft shadows, a contact decal, and one bloom pass.
+
+Rules learned the hard way:
+
+- **The HDRI goes in `scene.environment`, not `scene.background`.** As a background a sunny sky is
+  a five-stop white frame and the subject disappears. Use a pale gradient backdrop instead, with
+  the fog colour matched to the gradient below the horizon, and the seam vanishes.
+- **Backlight is not lighting.** A sun behind the subject leaves the camera-facing side lit only by
+  the environment, which reads flat. Put the sun on the camera's side and the bounce behind.
+- **Bloom threshold is in linear HDR, not display values.** 0.95 blooms the floor and the whole
+  frame hazes over. 1.6 with strength 0.45 blooms only real highlights.
+- **Soft shadows: VSM, not PCFSoft.** `PCFSoftShadowMap` ignores `shadow.radius`; VSM with
+  `radius` and `blurSamples` gives the penumbra a daylight sun actually has.
+- **Objects float without contact darkening.** A radial alpha decal under the subject is cheap and
+  fixes it faster than an AO pass.
