@@ -146,6 +146,40 @@ Rules learned the hard way:
   built with `samples: 4` does not give you one you can sample, so the choice is a second depth
   render or no MSAA. Pick deliberately and say which.
 
+## The book, and why it is built rather than scanned
+
+The third object is an open book with its pages moving in a draught. There is no open book in any
+CC0 library: Poly Haven ships a closed leather notebook, a closed encyclopedia stack and a shelf of
+books, and nothing with pages you can turn. So `lab02/js/book.js` builds it: two cloth covers, a
+spine, two page blocks with a struck edge texture, and seven loose leaves on top, plus one leaf on
+the left block. The page of type is drawn by `tools/make_book_page.py`, a justified Times page with
+a running head, a folio and a gutter shadow, because a downloaded paper texture has no type on it
+and type is what makes a book read as a book at a metre.
+
+The bend is an arc of constant length, computed on the CPU for 58 vertices per leaf: the inner part
+of a leaf stays on the block, the free part rolls up around a radius that shrinks as the bend
+grows, and the normals rotate with the surface. Roughly 400 vertices a frame, which is less work
+than the uniform plumbing it replaces. Wind is 1D value noise plus a gust envelope that picks a
+leaf, lifts it, and lets it fall back half turned. The abort is the part that reads as air.
+
+What this one cost, all of it worth writing down:
+
+- **Height normalisation is wrong for a flat object.** Every scan in this lab is scaled by its
+  height, so a 5 cm book became the size of a car. Objects can now normalise by their widest side,
+  and they can carry their own camera framing (`cam: { yMul, zAdd }`): the shared scroll keys were
+  built around a chair, and a book on the platform is a sliver of them. The framing eases, so a
+  swap does not cut.
+- **Per material uniforms do not survive cloned materials.** Seven leaves cloned from one page
+  material, each with its own bend uniform, all rendered flat: three compiles one program per cache
+  key, and the clones after the first never run `onBeforeCompile`, so their uniform objects are
+  never the ones uploaded. An attribute per vertex fixed it, and then the CPU rewrite beat both.
+- **If you bend a plane, ADD to its depth, do not write over it.** The first CPU version wrote the
+  lift into the depth coordinate instead of adding to it, so every leaf collapsed to a line. The
+  geometry still submitted triangles, the draw calls were all there, and the mesh drew nothing. A
+  zero difference between leaves visible and leaves hidden was the tell.
+- **Only the top two leaves cast shadows.** Paper on paper at this scale is shadow acne and
+  floating page shadows; the shading does the rest.
+
 ## Bake proof: Lab 02b
 
 `lab02/baked/` is Lab 02 with the stage light baked. Same camera keyframes, same two

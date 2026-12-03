@@ -5,6 +5,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { createLens } from './lens.js';
+import { createBook } from './book.js';
 import Lenis from 'lenis';
 import { createSky } from './sky.js';
 
@@ -304,15 +305,59 @@ const OBJECTS = [
     lift: -0.15,
     contact: 0.78,
   },
+  {
+    // No CC0 open book exists, so this one is built: covers, two page blocks and
+    // six loose leaves on a curl shader. It is normalised by its widest side, not
+    // by height, because height would make a 5 cm book the size of a car.
+    id: 'book',
+    name: 'open book',
+    title: 'Open book, a page in the wind, built from parts',
+    normalize: 'max',
+    size: 0.70,
+    env: 1.0,
+    lift: -0.3,
+    contact: 1.05,
+    // a flat object needs its own framing: the shared camera keys were built
+    // around a chair, and a book on the platform is a sliver of them
+    cam: { yMul: 1.55, zAdd: -0.95 },
+    build: async () => {
+      const loader = new THREE.TextureLoader();
+      const aniso = renderer.capabilities.getMaxAnisotropy();
+      const load = (url, srgb) =>
+        new Promise((res, rej) =>
+          loader.load(url, (t) => {
+            if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+            t.anisotropy = aniso;
+            res(t);
+          }, undefined, rej)
+        );
+      const [pageMap, pageNormal] = await Promise.all([
+        load('./assets/book/page.jpg', true),
+        load('./assets/book/page_nor.jpg', false),
+      ]);
+      return createBook({ pageMap, pageNormal });
+    },
+  },
 ];
 
 async function loadObject(spec) {
-  const gltf = await new GLTFLoader().loadAsync(spec.file);
-  const model = gltf.scene;
+  let model;
+  let api = null;
+  if (spec.build) {
+    const built = await spec.build();
+    model = built.group;
+    api = built.api;
+  } else {
+    const gltf = await new GLTFLoader().loadAsync(spec.file);
+    model = gltf.scene;
+  }
 
   const box = new THREE.Box3().setFromObject(model);
   const size = box.getSize(new THREE.Vector3());
-  model.scale.setScalar(spec.height / (size.y || 1));
+  const widest = Math.max(size.x, size.y, size.z) || 1;
+  model.scale.setScalar(
+    spec.normalize === 'max' ? (spec.size || 0.6) / widest : spec.height / (size.y || 1)
+  );
 
   const scaledBox = new THREE.Box3().setFromObject(model);
   const center = scaledBox.getCenter(new THREE.Vector3());
@@ -334,7 +379,7 @@ async function loadObject(spec) {
 
   model.visible = false;
   scene.add(model);
-  return { spec, model };
+  return { spec, model, api };
 }
 
 /* ---------- swapping objects ---------- */
@@ -406,6 +451,8 @@ const clock = new THREE.Clock();
 let frames = 0;
 let hudClock = 0;
 let focusY = 0; // eases toward the active object's lift when you swap
+// per object camera framing, eased so a swap does not cut
+const camEase = { yMul: 1, zAdd: 0 };
 
 function frame() {
   const dt = Math.min(clock.getDelta(), 0.05);
@@ -427,15 +474,27 @@ function frame() {
   // portrait: pull back and aim low, so the object sits above the text block
   const camZ = k.cam[2] + (narrow ? 2.2 : 0);
 
-  camera.position.set(k.cam[0] * (narrow ? 0.3 : 1) + pointer.x * 0.12, k.cam[1], camZ);
+  // the active object can pull the camera closer and lower without touching the
+  // scroll keys, which is how a 6 cm book gets a frame it can live in
+  const want = (spec && spec.cam) || {};
+  const ease = Math.min(1, dt * 3);
+  camEase.yMul += ((want.yMul ?? 1) - camEase.yMul) * ease;
+  camEase.zAdd += ((want.zAdd ?? 0) - camEase.zAdd) * ease;
+  const camY = k.cam[1] * camEase.yMul;
+
+  camera.position.set(k.cam[0] * (narrow ? 0.3 : 1) + pointer.x * 0.12, camY, camZ + camEase.zAdd);
   camera.lookAt(
     narrow ? 0 : k.target[0],
     (narrow ? 0.02 : k.target[1]) + focusY,
     narrow ? 0 : k.target[2]
   );
 
+  // per object animation: the book flutters on time while scroll drives the camera
+  const live = objects[active];
+  if (live && live.api && live.api.update) live.api.update(dt);
+
   // hold the focus plane on the active object, whichever one that is
-  lens.update(dt, objects[active] && objects[active].model, scrollProgress);
+  lens.update(dt, live && live.model, scrollProgress);
 
   composer.render();
 
