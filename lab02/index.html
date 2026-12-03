@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Three Lab 02 — Daylight, a real sky and scanned objects</title>
-<meta name="description" content="The same three.js scene lit by a real HDRI sky, AgX tone mapping, photographic maps on scanned models, a shadowing sun and one bloom pass.">
+<meta name="description" content="The same three.js scene lit by three HDRI skies scrubbed by scroll, AgX tone mapping, photographic maps on scanned models, a shadowing sun and one bloom pass.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Geist:wght@300..700&display=swap" rel="stylesheet">
@@ -49,28 +49,32 @@
       <span class="accent">from the sky.</span>
     </h1>
     <p class="lede reveal">
-      Same renderer as Lab 01. What changed: a real HDRI sky for light instead of three point
-      lights, AgX tone mapping instead of ACES, photographic maps on scanned objects, a sun that
-      casts a shadow, and one bloom pass. The pill up top swaps the object: a leather chair, then
-      hand beaten brass. Metal is where the sky proves itself.
+      Same renderer as Lab 01. What changed: three real HDRI skies for light instead of three
+      point lights, AgX tone mapping instead of ACES, photographic maps on scanned objects, a sun
+      that casts a shadow, and one bloom pass. Scroll scrubs the day itself, from soft morning
+      through overcast noon to a low golden hour, and the sun angle, shadow softness and exposure
+      move with it. The pill up top swaps the object: a leather chair, then hand beaten brass.
+      Metal is where the sky proves itself.
     </p>
     <ul class="stats reveal">
-      <li><span class="k">1</span><span class="v">HDRI sky</span></li>
+      <li><span class="k">3</span><span class="v">HDRI skies</span></li>
       <li><span class="k">3</span><span class="v">Maps, one packed</span></li>
       <li><span class="k">2</span><span class="v">Lights total</span></li>
     </ul>
-    <p class="scroll-hint reveal">Scroll to move the camera</p>
+    <p class="scroll-hint reveal">Scroll to move the camera and the sun</p>
   </section>
 
   <section class="chapter" id="light">
     <p class="eyebrow reveal">01 <span class="dot">·</span> Light</p>
-    <h2 class="reveal">One texture lights the whole scene.</h2>
+    <h2 class="reveal">Three skies, one scroll.</h2>
     <p class="body reveal">
-      A 1k HDRI is a photograph of the sky wrapped around the scene. Three samples it into a
-      pre-filtered environment map, so every surface gets ambient light and a believable
-      reflection from the right direction. The scene background is the same image, blurred.
+      Each sky is a 1k HDRI shot at a different hour. All three preload through PMREMGenerator,
+      so a change never waits on the network. Scroll is the timeline: sun elevation, sun colour,
+      shadow softness, exposure and environment strength all move continuously. The two
+      neighbouring environment maps are mixed inside the material's image based lighting lookup,
+      and the environment slot only swaps when the mix is complete. The frame never cuts.
     </p>
-    <p class="code-note reveal">RGBELoader → PMREMGenerator → scene.environment</p>
+    <p class="code-note reveal">RGBELoader, PMREMGenerator x3, mix(envA, envB) in getIBLRadiance</p>
   </section>
 
   <section class="chapter" id="maps">
