@@ -35,13 +35,14 @@ from mathutils import Vector
 
 argv = sys.argv
 args = argv[argv.index("--") + 1:] if "--" in argv else []
-opt = {"in": None, "out": None, "res": 2048, "samples": 128, "preview": 1, "floor": None}
+opt = {"in": None, "out": None, "res": 2048, "samples": 128, "preview": 1, "floor": None, "only": None}
 for i in range(0, len(args) - 1, 2):
     opt[args[i].lstrip("-")] = args[i + 1]
 IN_DIR = opt["in"]
 OUT_DIR = opt["out"]
 RES = int(opt["res"])
 SAMPLES = int(opt["samples"])
+ONLY = opt["only"] if opt["only"] not in (None, "", "all") else None
 PREVIEW = int(opt["preview"])
 os.makedirs(OUT_DIR, exist_ok=True)
 
@@ -298,13 +299,18 @@ def world_bbox(objects):
     return mins, maxs
 
 
-def import_object(gltf, height):
+def import_object(gltf, height, max_size=None):
     before = set(scene.objects)
     bpy.ops.import_scene.gltf(filepath=gltf)
     meshes = [o for o in scene.objects if o not in before and o.type == "MESH"]
     mins, maxs = world_bbox(meshes)
     size = maxs - mins
-    scale = height / size.z if size.z else 1.0
+    if max_size:
+        # the viewer normalises flat objects by their widest side, not by height
+        biggest = max(size.x, size.y, size.z)
+        scale = max_size / biggest if biggest else 1.0
+    else:
+        scale = height / size.z if size.z else 1.0
     for ob in meshes:
         ob.scale = ob.scale * scale
     bpy.context.view_layer.update()
@@ -518,10 +524,15 @@ stage.data.materials.append(make_material("stage", 0.95, bake_image, floor_img))
 OBJECTS = [
     ("chair", os.path.join(IN_DIR, "chair", "mid_century_lounge_chair_1k.gltf"), 0.95),
     ("pot", os.path.join(IN_DIR, "pot", "brass_pot_01_1k.gltf"), 0.66),
+    ("book", os.path.join(IN_DIR, "book", "book.glb"), 0.0312, 0.70),  # widest side 0.70 m, same rule as the page
 ]
 
-for oid, path, height in OBJECTS:
-    meshes, tris = import_object(path, height)
+for entry in OBJECTS:
+    oid, path, height = entry[0], entry[1], entry[2]
+    max_size = entry[3] if len(entry) > 3 else None
+    if ONLY and oid != ONLY:
+        continue
+    meshes, tris = import_object(path, height, max_size)
     for ob in meshes:
         ob.visible_camera = False   # in the shadows, not in the frame
         ob.visible_shadow = True

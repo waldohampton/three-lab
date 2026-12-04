@@ -275,3 +275,14 @@ Things the bake taught, in order of how long they cost:
   texture and gives the page some range.
 - Bloom threshold 1.6 in linear HDR bloomed that paper. 3.0 with strength 0.32 blooms only metal
   highlights, which is what the pass is for.
+
+### Book in the baked stage
+
+- The book is procedural, so it is exported once to `tools/book_src/book.glb` and baked like any
+  other caster: `ONLY=book bash tools/bake/run.sh`.
+- The bake must scale an object by the **same rule the page uses**. The page normalises the book by
+  its widest side (0.70 m); the baker's default is height. A height-normalised book came out 18%
+  too large and its painted shadow no longer matched the geometry. `import_object` now takes
+  `max_size`.
+- A book GLB is a hierarchy, not one mesh, so offsets applied per mesh can land in the parent's
+  rotated space. Check the printed `OBJ bbox` after any change to the import.

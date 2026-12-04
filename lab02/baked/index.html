@@ -50,7 +50,7 @@
       <span class="accent">a texture now.</span>
     </h1>
     <p class="lede reveal">
-      Same camera, same two scans, same bamboo platform as Lab 02. The difference is where the
+      Same camera, same three objects, same bamboo platform as Lab 02. The difference is where the
       light comes from. The floor, the plinth and their shadows were rendered once in Blender by
       Cycles and packed into a 2k map. The page draws that map with one basic material. The object
       is still lit live, because it swaps.
@@ -75,8 +75,8 @@
     <p class="body reveal">
       A bpy script rebuilds the stage in Blender at the same proportions, imports the same scan at
       the same normalised size, and hides it from the camera while leaving it in the shadow path.
-      Cycles then bakes combined light into one 2k atlas per object, 128 samples, denoised. Two
-      bakes: one with the chair's shadow, one with the pot's.
+      Cycles then bakes combined light into one 2k atlas per object, 128 samples, denoised. Three
+      bakes: the chair's shadow, the pot's, and the book's.
     </p>
     <p class="code-note reveal">bpy, Cycles bake, AgX, PNG, MeshBasicMaterial</p>
     <p class="body reveal">
@@ -85,8 +85,14 @@
       and sparse at the horizon, so a flat 80 metre plane fits in one texture.
     </p>
     <p class="body reveal">
-      The object is the part a bake cannot hold: two scans swap, so the object keeps the live
+      The object is the part a bake cannot hold: three objects swap, so the object keeps the live
       environment, the live sun and its own shadow map. Only the stage is frozen.
+    </p>
+    <p class="body reveal">
+      The book has no CC0 scan behind it, so its geometry is exported once from the same module the
+      live page draws, and the baker treats it as one more shadow caster. It is normalised by its
+      widest side rather than its height, because a book normalised by height comes out the size of
+      a chair.
     </p>
   </section>
 
@@ -114,18 +120,24 @@
         <tr><th scope="row">Post passes</th><td>3: render, bloom, output</td><td>0</td></tr>
         <tr><th scope="row">Textures in memory</th><td>27</td><td>12</td></tr>
         <tr><th scope="row">Stage texture</th><td>none, procedural</td><td>1 at 2048 by 2048</td></tr>
-        <tr><th scope="row">Stage asset bytes</th><td>0</td><td>4.5 MB: GLB 58 KB, two maps 2.2 MB each</td></tr>
-        <tr><th scope="row">Bake, CPU, 128 samples</th><td>n/a</td><td>4.1 min chair, 3.1 min pot</td></tr>
+        <tr><th scope="row">Stage asset bytes</th><td>0</td><td>7.3 MB: GLB 74 KB, three maps about 2.4 MB each</td></tr>
+        <tr><th scope="row">Bake, CPU, 128 samples</th><td>n/a</td><td>4.1 min chair, 3.1 min pot, 4.0 min book</td></tr>
+        <tr><th scope="row">Frame time, no GPU, 800 by 500</th><td>819 ms</td><td>288 ms</td></tr>
       </tbody>
     </table>
     <p class="body reveal">
       Triangles go up by 2,014, not down. The baked floor is a 2,058 triangle warped grid because the
       UV warp is what keeps texel density high where the shadow lands. Everything else falls: 18
-      draw calls, two scene materials, three post passes and the stage's own shadow receiving.
+      draw calls, three scene materials, three post passes and the stage's own shadow receiving.
     </p>
     <p class="body reveal">
-      The trade is textures. The stage used to cost bytes and now costs 4.5 MB on disk, and about
-      32 MB of decoded VRAM if both maps stay resident for the swap.
+      The frame time row is measured on this machine's CPU rasteriser with no GPU, same page, same
+      object, six seconds of frames averaged: 2.8 times the frames per second. On a real GPU both
+      numbers fall, but the work the bake deleted does not come back.
+    </p>
+    <p class="body reveal">
+      The trade is textures. The stage used to cost bytes and now costs 7.3 MB on disk, and about
+      50 MB of decoded VRAM if all three maps stay resident for the swap.
     </p>
   </section>
 

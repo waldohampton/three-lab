@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Export the book as a GLB for the Blender bake</title>
+</head>
+<body>
+<p id="status">building</p>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+  }
+}
+</script>
+<script type="module">
+import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
+import { createBook } from '../lab02/js/book.js';
+
+const status = document.querySelector('#status');
+
+try {
+  // no maps: the bake only needs the geometry, and the exporter stays small
+  const { group } = createBook({ pageMap: null, pageNormal: null });
+
+  new GLTFExporter().parse(
+    group,
+    (buffer) => {
+      const bytes = new Uint8Array(buffer);
+      let binary = '';
+      const chunk = 0x8000;
+      for (let i = 0; i < bytes.length; i += chunk) {
+        binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+      }
+      window.__glbB64 = btoa(binary);
+      window.__glbBytes = bytes.length;
+      window.__ready = true;
+      status.textContent = 'exported ' + bytes.length + ' bytes';
+    },
+    (err) => {
+      window.__err = String(err);
+      status.textContent = 'export failed: ' + err;
+    },
+    { binary: true, onlyVisible: true }
+  );
+} catch (err) {
+  window.__err = String(err);
+  status.textContent = 'build failed: ' + err;
+}
+</script>
+</body>
+</html>

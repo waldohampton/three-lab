@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { createBook } from '../../js/book.js';
 import Lenis from 'lenis';
 
 /* ------------------------------------------------------------------ *
@@ -185,6 +186,7 @@ scene.add(bounce);
 const STAGE_TEX = {
   chair: '../assets/stage/stage_chair.png',
   pot: '../assets/stage/stage_pot.png',
+  book: '../assets/stage/stage_book.png',
 };
 
 const texLoader = new THREE.TextureLoader();
@@ -245,15 +247,55 @@ const OBJECTS = [
     env: 1.9,
     lift: -0.15,
   },
+  {
+    // built from parts, not a scan: the same module the live build uses, so the
+    // flutter is identical. Drawn at 2.33x its real size, and the bake was told that
+    id: 'book',
+    name: 'open book',
+    title: 'Open book, a page in a draught, built from parts',
+    normalize: 'max',
+    size: 0.70,
+    env: 1.0,
+    lift: -0.3,
+    build: async () => {
+      const loader = new THREE.TextureLoader();
+      const aniso = renderer.capabilities.getMaxAnisotropy();
+      const load = (url, srgb) =>
+        new Promise((res, rej) =>
+          loader.load(url, (t) => {
+            if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+            t.anisotropy = aniso;
+            res(t);
+          }, undefined, rej)
+        );
+      const [pageMap, pageNormal] = await Promise.all([
+        load('../assets/book/page.jpg', true),
+        load('../assets/book/page_nor.jpg', false),
+      ]);
+      return createBook({ pageMap, pageNormal });
+    },
+  },
 ];
 
 async function loadObject(spec) {
-  const gltf = await new GLTFLoader().loadAsync(spec.file);
-  const model = gltf.scene;
+  let model;
+  let api = null;
+  if (spec.build) {
+    const built = await spec.build();
+    model = built.group;
+    api = built.api || null;
+  } else {
+    const gltf = await new GLTFLoader().loadAsync(spec.file);
+    model = gltf.scene;
+  }
 
   const box = new THREE.Box3().setFromObject(model);
   const size = box.getSize(new THREE.Vector3());
-  model.scale.setScalar(spec.height / (size.y || 1));
+  if (spec.normalize === 'max') {
+    model.scale.setScalar((spec.size || spec.height) / (Math.max(size.x, size.y, size.z) || 1));
+  } else {
+    model.scale.setScalar(spec.height / (size.y || 1));
+  }
 
   const scaledBox = new THREE.Box3().setFromObject(model);
   const center = scaledBox.getCenter(new THREE.Vector3());
@@ -275,7 +317,7 @@ async function loadObject(spec) {
 
   model.visible = false;
   scene.add(model);
-  return { spec, model };
+  return { spec, model, api };
 }
 
 const objects = [];
@@ -384,6 +426,9 @@ function frame() {
     (narrow ? 0.02 : k.target[1]) + focusY,
     narrow ? 0 : k.target[2]
   );
+
+  const live = objects[active];
+  if (live && live.api && live.api.update) live.api.update(dt);
 
   renderer.render(scene, camera);
 
