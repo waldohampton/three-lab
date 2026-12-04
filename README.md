@@ -267,3 +267,11 @@ Things the bake taught, in order of how long they cost:
 - **The bake is an atlas, so lay it out by hand.** Smart UV Project gives the floor
   most of the map because it has the most area, and the plinth, where the shadow
   actually is, gets nothing.
+
+### Book pass
+
+- Paper needs an albedo under 1.0. A white page lit by a 3.6 sun sits at the top of the display
+  range and reads as a light source. `color: 0xe6dfd2` on the page material keeps the printed
+  texture and gives the page some range.
+- Bloom threshold 1.6 in linear HDR bloomed that paper. 3.0 with strength 0.32 blooms only metal
+  highlights, which is what the pass is for.

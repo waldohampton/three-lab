@@ -61,6 +61,8 @@ export function createBook({ pageMap, pageNormal }) {
   const group = new THREE.Group();
 
   const pageMat = new THREE.MeshStandardMaterial({
+    // paper, not light: a pure white albedo under a 3.6 sun pins at the top of the range
+    color: 0xe6dfd2,
     map: pageMap,
     normalMap: pageNormal,
     normalScale: new THREE.Vector2(0.22, 0.22),

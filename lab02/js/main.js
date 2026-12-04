@@ -216,9 +216,9 @@ composer.addPass(new RenderPass(scene, camera));
 
 const bloom = new UnrealBloomPass(
   new THREE.Vector2(innerWidth, innerHeight),
-  0.45,  // strength
+  0.32,  // strength
   0.6,   // radius
-  1.6    // threshold: linear HDR, so 0.95 blooms the whole floor
+  3.0    // threshold: linear HDR. 1.6 bloomed white paper; 3.0 only metal highlights
 );
 composer.addPass(bloom);
 composer.addPass(new OutputPass());
